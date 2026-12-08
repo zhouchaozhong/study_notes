@@ -1717,4 +1717,964 @@
 > combined = template1 + template2
 > ```
 >
+
+### Tools
+
+##### Tools调用
+
+> 在LangChain中，工具（Tools）实际上是指明确定义了输入和输出的 可调用函数 。因此， 工具调用(Tool Calling) 也被称为 函数调用(Function Calling) 。
+>
+> 具体有两种调用方式：
+>
+> 方式1：直接调用（测试用）
+>
+> ```python
+> from langchain_core.tools import tool
+> @tool
+> def get_weather(city: str) -> str:
+>     """
+>     获取指定城市的天气信息
+>     参数:
+>     city: 城市名称，如"北京"、"上海"
+>     返回:
+>     天气信息字符串
+>     """
+>     # 你的实现
+>     return city + "晴天，温度 15°C"
 > 
+> # 使用 .invoke() 方法
+> result = get_weather.invoke({"city": "北京"})
+> print(result)
+> ```
+>
+> 方式2：绑定到模型（主流)
+>
+> 这种方式，让AI来调用，开发中使用。
+>
+> ```python
+> from langchain.chat_models import init_chat_model
+> from langchain_core.tools import tool
+> from dotenv import load_dotenv
+> import os
+> # 从.env文件中加载环境变量
+> load_dotenv(override=True)
+> API_KEY = os.getenv("API_KEY")
+> BASE_URL = os.getenv("BASE_URL")
+> model = init_chat_model(
+>     model="gpt-6.1-terra",
+>     model_provider="openai",
+>     api_key=API_KEY,
+>     base_url=BASE_URL
+> )
+> 
+> # 定义工具
+> @tool
+> def get_weather(city: str) -> str:
+>     """获取指定城市的天气"""
+>     # 你的实现
+>     return "晴天，温度 15°C"
+> 
+> # 绑定工具
+> model_with_tools = model.bind_tools([get_weather])
+> # AI 可以决定是否调用工具
+> response = model_with_tools.invoke("北京天气如何？")
+> # response = model_with_tools.invoke("2 + 3 = ？")
+> # 检查 AI 是否要调用工具
+> if response.tool_calls:
+>     print("AI 想调用工具：", response.tool_calls)
+> else:
+>     print("AI 直接回答：", response.content)
+> ```
+>
+> **从Message流转看工具的调用**
+>
+> 参考1：不使用@tool修饰
+>
+> ```python
+> from langchain.chat_models import init_chat_model
+> from langchain.messages import HumanMessage, ToolMessage
+> from dotenv import load_dotenv
+> import os
+> 
+> # 从.env文件中加载环境变量
+> load_dotenv(override=True)
+> API_KEY = os.getenv("API_KEY")
+> BASE_URL = os.getenv("BASE_URL")
+> model = init_chat_model(
+>     model="gpt-6.1-terra",
+>     model_provider="openai",
+>     api_key=API_KEY,
+>     base_url=BASE_URL
+> )
+> 
+> def get_weather(city: str):
+>     """获取天气的工具"""
+>     return f"{city}天气晴朗"
+> 
+> # 将模型和工具绑定
+> model_with_tools = model.bind_tools([get_weather])
+> messages = [
+>     HumanMessage("今天北京天气如何")
+> ]
+> # 模型生成调用工具请求
+> response = model_with_tools.invoke(messages)
+> 
+> # 添加AIMessage
+> messages.append(response)
+> 
+> tool_calls = response.tool_calls
+> 
+> for tool_call in tool_calls:
+>     if tool_call["name"] == "get_weather":
+>         # 拼接出ToolMessage实例
+>         tool_response = ToolMessage(
+>             content=get_weather(**tool_call["args"]),
+>             tool_call_id=tool_call["id"],
+>             name=tool_call["name"]
+>         )
+>         messages.append(tool_response)
+> print("=====================> messages <=====================")
+> for msg in messages:
+>     msg.pretty_print()
+> print("=====================> messages <=====================")
+> final_response = model_with_tools.invoke(messages)
+> print(f"final_response: \n{final_response}")
+> ```
+>
+> 参考2：使用@tool修饰
+>
+> ```python
+> from langchain.chat_models import init_chat_model
+> from langchain.messages import HumanMessage, ToolMessage
+> from dotenv import load_dotenv
+> import os
+> 
+> # 从.env文件中加载环境变量
+> load_dotenv(override=True)
+> API_KEY = os.getenv("API_KEY")
+> BASE_URL = os.getenv("BASE_URL")
+> model = init_chat_model(
+>     model="gpt-6.1-terra",
+>     model_provider="openai",
+>     api_key=API_KEY,
+>     base_url=BASE_URL
+> )
+> 
+> @tool
+> def get_weather(city: str):
+>     """获取天气的工具"""
+>     return f"{city}天气晴朗"
+> 
+> # 将模型和工具绑定
+> model_with_tools = model.bind_tools([get_weather])
+> messages = [
+>     HumanMessage("今天北京天气如何")
+> ]
+> # 模型生成调用工具请求
+> response = model_with_tools.invoke(messages)
+> 
+> # 添加AIMessage
+> messages.append(response)
+> 
+> tool_calls = response.tool_calls
+> 
+> for tool_call in tool_calls:
+>     if tool_call["name"] == "get_weather":
+>         # 返回的是ToolMessage类型消息
+>         tool_response = get_weather.invoke(tool_call)
+>         print(type(tool_response))
+>         messages.append(tool_response)
+> print("=====================> messages <=====================")
+> for msg in messages:
+>     msg.pretty_print()
+> print("=====================> messages <=====================")
+> final_response = model_with_tools.invoke(messages)
+> print(f"final_response: \n{final_response}")
+> ```
+>
+> 说明：被 @tool 修饰的函数可以调用 invoke 接收模型返回的入参信息执行函数，并返回ToolMessage 实例，我们不再需要手动拼接 ToolMessage 。
+
+##### 定义工具
+
+> 方式1：不使用@tool
+>
+> ```python
+> from langchain.chat_models import init_chat_model
+> from rich import print as rprint
+> from dotenv import load_dotenv
+> import os
+> 
+> # 从.env文件中加载环境变量
+> load_dotenv(override=True)
+> API_KEY = os.getenv("API_KEY")
+> BASE_URL = os.getenv("BASE_URL")
+> model = init_chat_model(
+>  model="gpt-6.1-terra",
+>  model_provider="openai",
+>  api_key=API_KEY,
+>  base_url=BASE_URL
+> )
+> 
+> 
+> # 定义工具
+> def get_weather(city: str):
+>  return f"{city}天气晴朗"
+> # 将模型和工具绑定
+> model_with_tools = model.bind_tools([get_weather])
+> response = model_with_tools.invoke(
+>  "今天北京天气如何"
+> )
+> rprint(response)
+> # print(response.tool_calls)
+> ```
+>
+> 方式2：使用@tool装饰器(推荐)
+>
+> 使用 @tool 装饰器修饰，可以自动将普通 Python 函数转化为智能体可调用的工具。此方式 最直接 ，代码量极少，非常适合快速验证想法或创建参数简单的工具。
+>
+> 情况1：仅提供docstring信息
+>
+> ```python
+> from langchain_core.utils.function_calling import convert_to_openai_tool
+> from langchain.tools import tool
+> @tool
+> def get_weather(city: str):
+>   """
+>  天气查询工具
+>  """
+>   return f"{city}天气晴朗"
+> print(convert_to_openai_tool(get_weather))
+> ```
+>
+> @tool 会从 docstring 生成描述信息，同样要求遵循 Google docstring 规范 。如果没有 docstring则报错
+>
+> 情况2：添加工具描述：description
+>
+> @tool 的参数 description 可以更改工具描述，优先级高于 docstring 的函数说明
+>
+> ```python
+> from langchain_core.utils.function_calling import convert_to_openai_tool
+> from langchain.tools import tool
+> from rich import print as rprint
+> @tool(description="根据城市名称查询当日天气的工具")
+> def get_weather(city: str):
+>   """
+>  天气查询工具
+>  """
+>   return f"{city}天气晴朗"
+> rprint(convert_to_openai_tool(get_weather))
+> ```
+>
+> 情况3：解析docstring：parse_docstring
+>
+> 当我们没有向 @tool 传递 description 参数时，默认情况下， tool 会将 docstring 整体视为description ，如下
+>
+> ```python
+> from langchain_core.utils.function_calling import convert_to_openai_tool
+> from rich import print as rprint
+> @tool
+> def get_weather(city: str, units: str = "celsius", include_forecast: bool =
+> False) -> str:
+>   """
+>  获取当日天气，可选择是否同时查询未来五日天气预报
+>  Args:
+>    city: 城市
+>    units: 气温单位，可选：celsius-摄氏度，fahrenheit-华氏度
+>    include_forecast: 是否包含未来五日的天气预报
+>  """
+>   temp = 22 if units == "celsius" else 72
+>   result = f'{city}当天气温: {temp} {"摄氏度" if units == "celsius" else "华
+> 氏度"}'
+>   if include_forecast:
+>     result += "\n未来五天都是晴天"
+>   return result
+> rprint(convert_to_openai_tool(get_weather))
+> ```
+>
+> 输出如下：
+>
+> ```python
+> {
+> 'type': 'function',
+> 'function': {
+>   'name': 'get_weather',
+>   'description': '获取当日天气，可选择是否同时查询未来五日天气预报
+> \n\nArgs:\n  city: 城市\n  units: 气温单位，可选：celsius-摄氏度，
+> fahrenheit-华氏度\n  include_forecast: 是否包含未来五日的天气预报',
+>   'parameters': {
+>     'properties': {
+>       'city': {
+>         'type': 'string'
+>       },
+>       'units': {
+>         'default': 'celsius',
+>         'type': 'string'
+>       },
+>       'include_forecast': {
+>         'default': False,
+>         'type': 'boolean'
+>       }
+>     },
+>     'required': [
+>       'city'
+>     ],
+>     'type': 'object'
+>   }
+> }
+> }
+> ```
+>
+> 通过将 parse_docstring 设置为True，docstring会被解析，填充到相应的字段描述中。
+>
+> ```python
+> from langchain_core.utils.function_calling import convert_to_openai_tool
+> from rich import print as rprint
+> @tool(parse_docstring=True)
+> def get_weather(city: str, units: str = "celsius", include_forecast: bool =
+> False) -> str:
+>   """
+>  获取当日天气，可选择是否同时查询未来五日天气预报
+>  Args:
+>    city: 城市
+>    units: 气温单位，可选：celsius-摄氏度，fahrenheit-华氏度
+>    include_forecast: 是否包含未来五日的天气预报
+>     """
+>   temp = 22 if units == "celsius" else 72
+>   result = f'{city}当天气温: {temp} {"摄氏度" if units == "celsius" else "华
+> 氏度"}'
+>   if include_forecast:
+>     result += "\n未来五天都是晴天"
+>   return result
+> rprint(convert_to_openai_tool(get_weather))
+> ```
+>
+> 输出：
+>
+> ```python
+> {
+> 'type': 'function',
+> 'function': {
+>   'name': 'get_weather',
+>   'description': '获取当日天气，可选择是否同时查询未来五日天气预报',
+>   'parameters': {
+>     'properties': {
+>       'city': {
+>         'description': '城市',
+>         'type': 'string'
+>       },
+>       'units': {
+>         'default': 'celsius',
+>         'description': '气温单位，可选：celsius-摄氏度，
+> fahrenheit-华氏度',
+>         'type': 'string'
+>       },
+>       'include_forecast': {
+>         'default': 'False',
+>         'description': '是否包含未来五日的天气预报',
+>         'type': 'boolean'
+>       }
+>     },
+>     'required': [
+>       'city'
+>     ],
+>     'type': 'object'
+>   }
+> }
+> }
+> ```
+>
+> 要注意：不使用 @tool 装饰器时，docstring不合法会被视为普通文本，作为 description ，但如果使用了 @tool 时 docstring 不合法，将会抛出异常
+>
+> **工具描述的各部分详解**
+>
+> 1. 执行 model.bind_tools([get_weather]) ，底层最终会调用 convert_to_openai_tool 生成工具描述。所以我们可以直接调用后者查看解析后的工具描述。
+>
+>    ```python
+>    from langchain.chat_models import init_chat_model
+>    from rich import print as rprint
+>    from dotenv import load_dotenv
+>    import os
+>    from langchain_core.utils.function_calling import convert_to_openai_tool
+>
+>    # 从.env文件中加载环境变量
+>    load_dotenv(override=True)
+>    API_KEY = os.getenv("API_KEY")
+>    BASE_URL = os.getenv("BASE_URL")
+>    model = init_chat_model(
+>        model="gpt-6.1-terra",
+>        model_provider="openai",
+>        api_key=API_KEY,
+>        base_url=BASE_URL
+>    )
+>    ```
+>
+>
+>    # 定义工具
+>    def get_weather(city: str):
+>        return f"{city}天气晴朗"
+>
+>    rprint(convert_to_openai_tool(get_weather))
+>    ```
+> 
+>    输出如下：
+> 
+>    ```python
+>    {
+>        'type': 'function',
+>        'function': {
+>            'name': 'get_weather',
+>            'description': '',
+>            'parameters': {'properties': {'city': {'type': 'string'}}, 'required': ['city'], 'type': 'object'}
+>        }
+>    }
+>    ```
+>
+>    结果字段说明：
+>
+>    *  type：定义当前数据节点必须是什么数据类型。常见类型有 string, number, integer, boolean,object, array, null。object即是json对象。
+>    * properties：用于定义JSON 对象（Object）中可以包含哪些属性（键），以及每个属性对应的值类型和说明。
+>    *  required：当 type为 "object"时使用，是一个数组，列出了对象中必须存在的属性名。
+>
+>    问题：为什么不使用@tool装饰器修饰的函数，也可以理解为工具呢？
+>
+>    查看 convert_to_openai_tool 底层源码：
+>
+>    ```python
+>    elif isinstance(function, langchain_core.tools.base.BaseTool):
+>      oai_function = cast("dict", _format_tool_to_openai_function(function))
+>    elif callable(function):
+>      oai_function = cast(
+>        "dict", _convert_python_function_to_openai_function(function)
+>     )
+>    ```
+>
+>    相当于加了@tool修饰的函数走上面的分支，没有加@tool修饰的函数走下面的分支，后者会基于函数定义和docstring生成pydantic模式的描述，然后转换为规范的tool_schema。
+>
+> 2. description说明
+>
+>    convert_to_openai_tool 会从 docstring(文档字符串) 加载工具的描述信息，上面的案例中，docstring 为空，所以抽取的 description 为空。
+>
+>    docstring，文档字符串，使用三个双引号表示开始和结束。
+>
+>    ```python
+>    from langchain_core.utils.function_calling import convert_to_openai_tool
+>    from rich import print as rprint
+>    def get_weather(city: str):
+>      """
+>     天气查询工具
+>     """
+>     return f"{city}天气晴朗"
+>    rprint(convert_to_openai_tool(get_weather))
+>    ```
+>
+>    输出：
+>
+>    ```python
+>    {
+>        'type': 'function',
+>        'function': {
+>          'name': 'get_weather',
+>          'description': '天气查询工具',
+>          'parameters': {
+>            'properties': {
+>              'city': {
+>                'type': 'string'
+>              }
+>            },
+>            'required': ['city'],
+>            'type': 'object'
+>          }
+>        }
+>    }
+>    ```
+>
+> 3. 参数说明
+>
+>    convert_to_openai_tool 会从 docstring 加载参数说明，这里的 docstring 必须遵循 Google 风格 。
+>
+>    google风格的docstring示例：
+>
+>    ```python
+>    Yes:
+>      def connect_to_next_port(self, minimum: int) -> int:
+>        """Connects to the next available port.
+>
+>        Args:
+>          minimum: A port value greater or equal to 1024.
+>
+>        Returns:
+>          The new minimum port.
+>
+>        Raises:
+>          ConnectionError: If no available port is found.
+>        """
+>        if minimum < 1024:
+>          # Note that this raising of ValueError is not mentioned in the doc
+>          # string's "Raises:" section because it is not appropriate to
+>          # guarantee this specific behavioral reaction to API misuse.
+>          raise ValueError(f'Min. port must be at least 1024, not {minimum}.')
+>        port = self._find_next_open_port(minimum)
+>        if port is None:
+>          raise ConnectionError(
+>              f'Could not connect to service on port {minimum} or higher.')
+>        # The code does not depend on the result of this assert.
+>        assert port >= minimum, (
+>            f'Unexpected port {port} when minimum was {minimum}.')
+>        return port
+>    ```
+>
+>    重点注意：工具描述，Args和Returns必须要有空行，而且大小写要严格一致，并且必须要用英文的冒号，不然会识别错误。
+>
+>    基础用法不必完整阅读规范，只需要按照下面的示例仿写即可。
+>
+>    ```python
+>    from langchain_core.utils.function_calling import convert_to_openai_tool
+>    from rich import print as rprint
+>    def get_weather(city: str):
+>      """
+>     天气查询工具
+>     Args:
+>       city: 城市名称
+>     """
+>      return f"{city}天气晴朗"
+>    rprint(convert_to_openai_tool(get_weather))
+>    ```
+>
+>    使用 Args: 、 Returns: 、 Raises: 等关键字，这种方式可读性强。Agent通过工具的这些注释来理解工具的用途和调用时机，因此清晰、准确的文档字符串是工具能被正确调用的前提。
+>
+> 4. 参数的类型说明
+>
+>    参数类型来源于函数的类型注解。
+>
+>    注意：如果docstring中包含参数说明，则对应的参数必须有类型注解，否则报错
+>
+> 5. 参数默认值说明
+>
+>    如果参数没有默认值，则会包含 在required对应的列表 中。
+>    反之，则参数的描述信息会包含 default 字段，并且 不会出现在required列表 中。
+>
+>    ```python
+>    from langchain_core.utils.function_calling import convert_to_openai_tool
+>    from rich import print as rprint
+>    def get_weather(city: str="北京"):
+>      """
+>     天气查询工具
+>     Args:
+>       city: 城市名称
+>     """
+>      return f"{city}天气晴朗"
+>    rprint(convert_to_openai_tool(get_weather))
+>    ```
+>
+>    输出如下：
+>
+>    ```python
+>    {
+>    'type': 'function',
+>    'function': {
+>      'name': 'get_weather',
+>      'description': '天气查询工具',
+>      'parameters': {
+>            'properties': {
+>              'city': {
+>                'default': '北京',
+>                'description': '城市名称',
+>                'type': 'string'
+>              }
+>            },
+>            'type': 'object'
+>          }
+>        }
+>    }
+>    ```
+>
+> 6. 更改工具名称：name_or_callable
+>
+>    默认情况，使用函数名作为工具名称，但可以向@tool 传参 name_or_callable ，以更改工具名称。
+>
+>    ```python
+>    from langchain_core.utils.function_calling import convert_to_openai_tool
+>    from langchain.tools import tool
+>    @tool(name_or_callable="getWeather")
+>    def get_weather(city: str):
+>      """
+>     天气查询工具
+>     """
+>      return f"{city}天气晴朗"
+>    print(convert_to_openai_tool(get_weather))
+>    ```
+>
+>    说明：@tool中参数name_or_callable名称可以省略
+>
+>    ```python
+>    from langchain_core.utils.function_calling import convert_to_openai_tool
+>    from langchain.tools import tool
+>    @tool("getWeather")
+>    def get_weather(city: str):
+>      """
+>     天气查询工具
+>     """
+>      print("天气晴朗")
+>    print(convert_to_openai_tool(get_weather))
+>    ```
+>
+> 
+>
+>    说明：不要使用config或runtime作为参数名，这些是LangChain内部保留的。
+
+##### 自定义args_schema
+
+> **方式1：使用Pydantic模型定义**
+>
+> 当工具的参数变得复杂，需要 枚举值 、 范围限制 或 更复杂的业务逻辑验证 时，Pydantic 模型是理想的选择，提供强大的类型检查和数据验证。
+> 使用Pydantic 的主要优势在于能够精确控制工具参数的格式和验证规则，让大模型更准确地理解如何调用工具。
+>
+> 举例1：
+>
+> ```python
+> from rich import print as rprint
+> from langchain_core.tools import tool
+> from langchain_core.utils.function_calling import convert_to_openai_tool
+> from pydantic import BaseModel
+> 
+> 
+> 
+> class WeatherInput(BaseModel):
+>     city : str
+> 
+> 
+> @tool(args_schema=WeatherInput)
+> # 定义工具，如果WeatherInput定义的city类型跟get_weather的city类型不一致，以WeatherInput为准
+> def get_weather(city: str):
+>     """
+>     获取指定城市的天气信息
+>     """
+>     return f"{city}天气晴朗"
+> 
+> rprint(convert_to_openai_tool(get_weather))
+> ```
+>
+> 举例2：
+>
+> ```python
+> from rich import print as rprint
+> from langchain_core.tools import tool
+> from langchain_core.utils.function_calling import convert_to_openai_tool
+> from pydantic import BaseModel, Field
+> 
+> 
+> class WeatherInput(BaseModel):
+>     city : str = Field(
+>         description="城市名称",
+>         default="北京"
+>     )
+> 
+> 
+> @tool(args_schema=WeatherInput)
+> # 定义工具，如果WeatherInput定义的city类型跟get_weather的city类型不一致，以WeatherInput为准
+> def get_weather(city: str):
+>     """
+>     获取指定城市的天气信息
+>     """
+>     return f"{city}天气晴朗"
+> 
+> rprint(convert_to_openai_tool(get_weather))
+> ```
+>
+> 输出如下：
+>
+> ```python
+> {
+>     'type': 'function',
+>     'function': {
+>         'name': 'get_weather',
+>         'description': '获取指定城市的天气信息',
+>         'parameters': {
+>             'properties': {'city': {'default': '北京', 'description': '城市名称', 'type': 'string'}},
+>             'type': 'object'
+>         }
+>     }
+> }
+> ```
+>
+> 可以使用 Literal类型限定参数为固定选项。
+> Literal ：表示字段不能是任意某种类型的值，而只能是几个固定字面量之一。
+>
+> ```python
+> from rich import print as rprint
+> from langchain_core.tools import tool
+> from langchain_core.utils.function_calling import convert_to_openai_tool
+> from pydantic import BaseModel, Field
+> from typing import Literal
+> 
+> 
+> class WeatherInput(BaseModel):
+>     city : str = Field(
+>         description="城市名称",
+>         default="北京"
+>     )
+>     unit: Literal["摄氏度", "华氏度"]
+> 
+> 
+> @tool(args_schema=WeatherInput)
+> # 定义工具，如果WeatherInput定义的city类型跟get_weather的city类型不一致，以WeatherInput为准
+> def get_weather(city: str,unit: str="摄氏度"):
+>     """
+>     获取指定城市的天气信息
+>     """
+>     return f"{city}天气晴朗"
+> 
+> rprint(convert_to_openai_tool(get_weather))
+> ```
+>
+> 输出如下：
+>
+> ```python
+> {
+>     'type': 'function',
+>     'function': {
+>         'name': 'get_weather',
+>         'description': '获取指定城市的天气信息',
+>         'parameters': {
+>             'properties': {
+>                 'city': {'default': '北京', 'description': '城市名称', 'type': 'string'},
+>                 'unit': {'enum': ['摄氏度', '华氏度'], 'type': 'string'}
+>             },
+>             'required': ['unit'],
+>             'type': 'object'
+>         }
+>     }
+> }
+> ```
+>
+> **方式2：使用Json Schema定义**
+>
+> 在 LangChain 中，还可以直接使用 JSON Schema 字典 来定义工具的参数模式。这种方式提供了极大的灵活性。
+> 因为工具参数模式可以基于数据库配置或用户输入在运行时动态生成 ，所以这种方式特别适合参数结构需要动态生成的场景。
+>
+> ```python
+> from rich import print as rprint
+> from langchain_core.tools import tool
+> from langchain_core.utils.function_calling import convert_to_openai_tool
+> 
+> json_scheme = {
+>     'properties': {
+>         'city': {'default': '北京', 'description': '具体的城市名称', 'type': 'string'},
+>         'unit': {'enum': ['摄氏度', '华氏度'], 'type': 'string'}
+>     },
+>     'required': ['unit'],
+>     'type': 'object'
+> }
+> 
+> 
+> @tool(args_schema=json_scheme)
+> # 定义工具，如果WeatherInput定义的city类型跟get_weather的city类型不一致，以WeatherInput为准
+> def get_weather(city: str,unit: str="摄氏度"):
+>     """
+>     获取指定城市的天气信息
+>     """
+>     return f"{city}天气晴朗"
+> 
+> rprint(convert_to_openai_tool(get_weather))
+> ```
+>
+> 输出如下：
+>
+> ```python
+> {
+>     'type': 'function',
+>     'function': {
+>         'name': 'get_weather',
+>         'description': '获取指定城市的天气信息',
+>         'parameters': {
+>             'properties': {
+>                 'city': {'default': '北京', 'description': '具体的城市名称', 'type': 'string'},
+>                 'unit': {'enum': ['摄氏度', '华氏度'], 'type': 'string'}
+>             },
+>             'required': ['unit'],
+>             'type': 'object'
+>         }
+>     }
+> }
+> ```
+
+##### 多工具调用
+
+> 多工具调用代码示例：
+>
+> ```python
+> from langchain_core.tools import tool
+> from langchain_core.messages import HumanMessage, AIMessage, ToolMessage
+> from langchain.chat_models import init_chat_model
+> from dotenv import load_dotenv
+> import os
+> 
+> # 从.env文件中加载环境变量
+> load_dotenv(override=True)
+> API_KEY = os.getenv("API_KEY")
+> BASE_URL = os.getenv("BASE_URL")
+> model = init_chat_model(
+>     model="gpt-6",
+>     model_provider="openai",
+>     api_key=API_KEY,
+>     base_url=BASE_URL
+> )
+> 
+> # 1.定义工具
+> # 定义股票查询工具
+> @tool(parse_docstring=True)
+> def get_stock_price(company: str, timeframe: str = "today") -> str:
+>     """获取指定公司的股票价格信息
+> 
+>     Args:
+>         company: 公司名称（如：苹果公司, 微软公司, 谷歌公司）
+>         timeframe: 时间范围（today-今日, week-本周, month-本月）
+>     """
+>     # 模拟股票数据
+>     mock_data = {
+>         "苹果公司": {"today": 185.20, "week": 183.50, "month": 180.75},
+>         "微软公司": {"today": 415.86, "week": 412.30, "month": 405.42},
+>         "谷歌公司": {"today": 15.42, "week": 15.20, "month": 14.85}
+>     }
+>     if company in mock_data:
+>         price = mock_data[company].get(timeframe, "未知时间范围")
+>         return f"{company} {timeframe}价格: {price}美元"
+>     else:
+>         return f"未找到股票代码 {company} 的数据"
+> 
+> # 定义新闻搜索工具
+> @tool(parse_docstring=True)
+> def search_news(company: str) -> str:
+>     """搜索指定公司的财经新闻
+> 
+>     Args:
+>         company: 公司名称
+> 
+>     Returns:
+>         公司的财经新闻，每个新闻占一行
+>     """
+>     # 模拟新闻数据
+>     mock_news = {
+>         "苹果公司": [
+>             "苹果发布新款iPhone，股价上涨3%",
+>             "苹果与欧盟达成反垄断和解协议",
+>             "苹果将在印度扩大生产规模"
+>         ],
+>         "微软公司": [
+>             "微软Azure云业务季度增长超预期",
+>             "微软完成对Nuance的收购",
+>             "微软推出新一代AI助手Copilot"
+>         ],
+>         "谷歌公司": [
+>             "谷歌发布新AI模型，性能提升20%",
+>             "谷歌与OpenAI合作，开发新的AI助手",
+>             "谷歌在欧洲展开AI研究项目"
+>         ]
+>     }
+>     news_list = mock_news.get(company, [f"未找到{company}的相关新闻"])
+>     return "\n".join(news_list)
+> # rprint(convert_to_openai_tool(search_news))
+> 
+> # 2.初始化模型并绑定工具
+> tools = [get_stock_price, search_news]
+> model_with_tools = model.bind_tools(tools)
+> message_list = []
+> human_message = HumanMessage(content="苹果公司今天的股价是多少？最近有什么新闻？")
+> # human_message = HumanMessage(content="比较一下微软和苹果的股价")
+> # human_message = HumanMessage(content="腾讯最近有什么重大新闻？")
+> # human_message = HumanMessage(content="海水为什么是咸的？")
+> message_list.append(human_message)
+> 
+> # 3.工具调用
+> while True:
+>     response = model_with_tools.invoke(message_list)
+>     message_list.append(response)
+> 
+>     # 如果模型不需要调用工具，直接退出循环
+>     if not response.tool_calls:
+>         print("没有工具调用，直接返回答案")
+>         break
+> 
+>     # 如果有调用工具，处理工具调用响应
+>     # 4.开发者根据模型的响应，调用工具并获取结果
+>     for tool_call in response.tool_calls:
+>         if tool_call["name"] == "get_stock_price":
+>             stock_result = get_stock_price.invoke(tool_call)
+>             print("stock_result", stock_result)
+>             message_list.append(stock_result)
+>         if tool_call["name"] == "search_news":
+>             news_result = search_news.invoke(tool_call)
+>             print("news_result", news_result)
+>             message_list.append(news_result)
+> # print("response", response)
+> # print(response.content)
+> for msg in message_list:
+>     msg.pretty_print()
+> ```
+>
+> 代码示例2：
+>
+> ```python
+> from langchain.tools import tool
+> from langchain_core.messages import HumanMessage
+> from langchain.chat_models import init_chat_model
+> from dotenv import load_dotenv
+> import os
+> 
+> # 从.env文件中加载环境变量
+> load_dotenv(override=True)
+> API_KEY = os.getenv("API_KEY")
+> BASE_URL = os.getenv("BASE_URL")
+> model = init_chat_model(
+>     model="gpt-6",
+>     model_provider="openai",
+>     api_key=API_KEY,
+>     base_url=BASE_URL
+> )
+> 
+> 
+> @tool(parse_docstring=True)
+> def get_weather(city: str) -> str:
+>     """
+>     获取当日天气
+> 
+>     Args:
+>     city: 城市名称
+>     """
+>     return f'{city}当天晴朗'
+> 
+> @tool(parse_docstring=True)
+> def get_news() -> str:
+>     """
+>     获取当日新闻
+>     """
+>     return "近期，受全球储蓄芯片短缺等多重因素影响，多地回收商称废旧手机回收市场迎来“火热潮”，回收价格普遍上涨，旧手机成“香饽饽”。"
+> 
+> model_with_tools = model.bind_tools([get_weather, get_news])
+> messages = [
+>     HumanMessage("今天杭州天气如何？今天新闻是什么？别瞎编")
+> ]
+> response = model_with_tools.invoke(messages)
+> response.pretty_print()
+> messages.append(response)
+> for tool_call in response.tool_calls:
+>     if tool_call["name"] == "get_weather":
+>         tool_msg = get_weather.invoke(tool_call)
+>         print(tool_msg)
+>         messages.append(tool_msg)
+>     elif tool_call["name"] == "get_news":
+>         tool_msg = get_news.invoke(tool_call)
+>         print(tool_msg)
+>         messages.append(tool_msg)
+>     else:
+>         raise Exception("不存在的工具")
+> 
+> final_response = model.invoke(messages)
+> messages.append(final_response)
+> 
+> for msg in messages:
+>     msg.pretty_print()
+> ```
+>
+> 
+
