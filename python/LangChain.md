@@ -857,7 +857,7 @@
 > # Langsmith监控WebUI地址
 > LANGSMITH_ENDPOINT=https://api.smith.LangChain.com
 > # 创建的API_KEY
-> LANGSMITH_API_KEY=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
+> LANGSMITH_API_KEY=xxxxxxxxxxxxxx
 > # 自定义项目名称，可以在Langsmith WebUI监控页面根据名称查看对应的运行记录
 > LANGSMITH_PROJECT="langchain1.5_smith"
 > ```
