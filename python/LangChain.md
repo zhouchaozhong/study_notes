@@ -2676,5 +2676,418 @@
 >     msg.pretty_print()
 > ```
 >
+
+##### 强制使用工具
+
+> **tool_choice参数说明**
+>
+> bind_tools 可以传递参数 tool_choice ，用于控制是否强制使用工具。该字段最终会作为 payload 的 tool_choice 字段传递给模型，OpenAI和Deepseek的官方API服务对于tool_choice 的取值做了相同的规定。
+>
+> * none ：模型不会调用任何工具
+> * auto ： 默认值 ，模型可以自主决定不调用或调用任意数量的工具
+> * required ：模型必须调用工具，数量不限
+>
+> 此外， tool_choice 还支持传递 any ，等价于 required 。
+>
+> 代码示例：
+>
+> ```python
+> from langchain.tools import tool
+> from langchain.chat_models import init_chat_model
+> from dotenv import load_dotenv
+> import os
+> from rich import print as rprint
+> 
+> # 从.env文件中加载环境变量
+> load_dotenv(override=True)
+> API_KEY = os.getenv("API_KEY")
+> BASE_URL = os.getenv("BASE_URL")
+> model = init_chat_model(
+>     model="deepseek-flash",
+>     model_provider="deepseek",
+>     api_key=API_KEY,
+>     base_url=BASE_URL
+> )
+> 
+> 
+> @tool(parse_docstring=True)
+> def get_weather(city: str) -> str:
+>     """
+>     获取当日天气
+> 
+>     Args:
+>     city: 城市名称
+>     """
+>     return f'{city}当天晴朗'
+> 
+> model_with_tools = model.bind_tools([get_weather],tool_choice="none")
+> 
+> response = model_with_tools.invoke("北京今天的天气如何？")
+> rprint(response)
+> ```
+>
+> **强制调用特定的工具**
+>
+> 代码示例：
+>
+> ```python
+> from langchain.tools import tool
+> from langchain.chat_models import init_chat_model
+> from dotenv import load_dotenv
+> import os
+> from rich import print as rprint
+> 
+> # 从.env文件中加载环境变量
+> load_dotenv(override=True)
+> API_KEY = os.getenv("API_KEY")
+> BASE_URL = os.getenv("BASE_URL")
+> model = init_chat_model(
+>     model="deepseek-flash",
+>     model_provider="deepseek",
+>     api_key=API_KEY,
+>     base_url=BASE_URL
+> )
+> 
+> 
+> @tool(parse_docstring=True)
+> def get_weather1(city: str) -> str:
+>     """
+>     获取当日天气
+> 
+>     Args:
+>     city: 城市名称
+>     """
+>     return f'{city}当天天气晴朗'
+> 
+> @tool(parse_docstring=True)
+> def get_weather2(city: str) -> str:
+>     """
+>     获取当日天气
+> 
+>     Args:
+>         city: 城市名称
+>     """
+>     return f'{city}当天小雨转中雨'
+> 
+> model_with_tools = model.bind_tools([get_weather1,get_weather2],tool_choice="get_weather1")
+> 
+> response = model_with_tools.invoke("北京今天天气如何 ？")
+> rprint(response)
+> ```
+>
+
+### 结构化输出
+
+> **Pydantic的使用**
+>
+> 它通过在运行时强制执行类型提示，确保数据的正确性和一致性，是生产场景首选 。
+>
+> Pydantic的基本使用需要满足以下几个要素：
+>
+> * 所有结构化输出的数据模型都必须继承 BaseModel
+> * 使用 类型提示 。Pydantic 支持丰富的字段类型：str 、int、float、List[xxx]、Optional[xxx]等
+> * 使用 Field() 添加字段默认值和描述，帮助 LLM 理解字段含义
+>
+> 代码示例1：
+>
+> ```python
+> from langchain.chat_models import init_chat_model
+> from dotenv import load_dotenv
+> import os
+> from pydantic import BaseModel, Field
+> 
+> # 从.env文件中加载环境变量
+> load_dotenv(override=True)
+> API_KEY = os.getenv("API_KEY")
+> BASE_URL = os.getenv("BASE_URL")
+> model = init_chat_model(
+>     model="deepseek-flash",
+>     model_provider="deepseek",
+>     api_key=API_KEY,
+>     base_url=BASE_URL
+> )
+> 
+> class Person(BaseModel):
+>     """人物信息"""
+>     name: str = Field(description="姓名")
+>     age: int = Field(description="年龄")
+>     occupation: str = Field(description="职业")
+> 
+> 
+> structured_model = model.with_structured_output(Person)
+> result = structured_model.invoke("张三是一名30岁的软件工程师")
+> print(result)
+> print(type(result))
+> ```
+>
+> 输出结果：
+>
+> ```python
+> name='张三' age=30 occupation='软件工程师'
+> <class '__main__.Person'>
+> ```
+>
+> 代码示例2（可选值）：
+>
+> ```python
+> from typing import Optional
+> from langchain.chat_models import init_chat_model
+> from dotenv import load_dotenv
+> import os
+> from pydantic import BaseModel, Field
+> 
+> # 从.env文件中加载环境变量
+> load_dotenv(override=True)
+> API_KEY = os.getenv("API_KEY")
+> BASE_URL = os.getenv("BASE_URL")
+> model = init_chat_model(
+>     model="deepseek-flash",
+>     model_provider="deepseek",
+>     api_key=API_KEY,
+>     base_url=BASE_URL
+> )
+> 
+> class Person(BaseModel):
+>     """人物信息"""
+>     name: str = Field(description="姓名")
+>     # 可选项，当没有该值是，输出为None
+>     age: Optional[int] = Field(description="年龄")
+>     occupation: str = Field(description="职业")
+> 
+> 
+> structured_model = model.with_structured_output(Person)
+> result = structured_model.invoke("张三是一名软件工程师")
+> print(result)
+> print(type(result))
+> ```
+>
+> 输出结果：
+>
+> ```python
+> name='张三' age=None occupation='软件工程师'
+> <class '__main__.Person'>
+> ```
+>
+> 代码示例3（默认值）：
+>
+> ```python
+> from langchain.chat_models import init_chat_model
+> from dotenv import load_dotenv
+> import os
+> from pydantic import BaseModel, Field
+> 
+> # 从.env文件中加载环境变量
+> load_dotenv(override=True)
+> API_KEY = os.getenv("API_KEY")
+> BASE_URL = os.getenv("BASE_URL")
+> model = init_chat_model(
+>     model="deepseek-flash",
+>     model_provider="deepseek",
+>     api_key=API_KEY,
+>     base_url=BASE_URL
+> )
+> 
+> class Person(BaseModel):
+>     """人物信息"""
+>     name: str = Field(description="姓名")
+>     # 默认值，不同模型供应商平台对该字段的支持是不同的
+>     age: int = Field(default=10,description="年龄")
+>     occupation: str = Field(description="职业")
+> 
+> 
+> structured_model = model.with_structured_output(Person)
+> result = structured_model.invoke("张三是一名软件工程师")
+> print(result)
+> print(type(result))
+> ```
+>
+> 输出结果：
+>
+> ```python
+> name='张三' age=10 occupation='软件工程师'
+> <class '__main__.Person'>
+> ```
+>
+> 
+>
+> 代码示例4（枚举值）：
+>
+> ```python
+> from langchain.chat_models import init_chat_model
+> from dotenv import load_dotenv
+> import os
+> from pydantic import BaseModel, Field
+> from enum import Enum
+> from typing import Optional
+> 
+> # 从.env文件中加载环境变量
+> load_dotenv(override=True)
+> API_KEY = os.getenv("API_KEY")
+> BASE_URL = os.getenv("BASE_URL")
+> model = init_chat_model(
+>     model="deepseek-flash",
+>     model_provider="deepseek",
+>     api_key=API_KEY,
+>     base_url=BASE_URL
+> )
+> 
+> # 定义你的优先级枚举类
+> class Priority(str, Enum):
+>     LOW = "低"
+>     MEDIUM = "中"
+>     HIGH = "高"
+> 
+> class CustomerInfo(BaseModel):
+>     """客户信息"""
+>     name: str = Field(description="客户姓名")
+>     phone: str = Field(description="电话号码")
+>     email: Optional[str] = Field(description="邮箱")
+>     issue: str = Field(description="问题描述")
+>     urgency: Priority = Field(description="紧急程度")
+>     # 方式2，如果嫌单独定义一个 Enum 类太麻烦，也可以直接导入 typing 中的 Literal ，直接在字段里把允许的值写死。使用 Literal 直接限定字面量值
+>     # urgency: Literal["低","中","高"] = Field(description="紧急程度")
+> # 测试
+> structured_llm = model.with_structured_output(CustomerInfo)
+> conversation = """
+> 客服: 您好，请问有什么可以帮助您？
+> 客户: 我是王小明，电话 138-1234-5678，我的订单一直没发货，很着急！
+> 客服: 好的，我帮您查一下
+> """
+> result = structured_llm.invoke(f"从以下客服对话中提取客户信息：\n{conversation}")
+> print(result)
+> ```
+>
+> 输出结果：
+>
+> ```python
+> name='王小明' phone='138-1234-5678' email=None issue='客户反馈订单一直未发货，非常着急，希望尽快查询处理。' urgency=<Priority.HIGH: '高'>
+> ```
+>
+> 代码示例5（列表提取）：
+>
+> ```python
+> from langchain.chat_models import init_chat_model
+> from dotenv import load_dotenv
+> import os
+> from pydantic import BaseModel, Field
+> 
+> # 从.env文件中加载环境变量
+> load_dotenv(override=True)
+> API_KEY = os.getenv("API_KEY")
+> BASE_URL = os.getenv("BASE_URL")
+> model = init_chat_model(
+>     model="deepseek-flash",
+>     model_provider="deepseek",
+>     api_key=API_KEY,
+>     base_url=BASE_URL
+> )
+> 
+> class Person(BaseModel):
+>     """人物信息"""
+>     name: str = Field(description="姓名")
+>     age: int = Field(description="年龄")
+> 
+> class PersonList(BaseModel):
+>     """人物列表"""
+>     people: list[Person] = Field(description="人物列表")  # 多个Person对象
+> 
+> 
+> structured_model = model.with_structured_output(PersonList)
+> result = structured_model.invoke("张三30岁，李四40岁，王五50岁")
+> print(result)
+> print(type(result))
+> ```
+>
+> 输出结果：
+>
+> ```python
+> people=[Person(name='张三', age=30), Person(name='李四', age=40), Person(name='王五', age=50)]
+> <class '__main__.PersonList'>
+> ```
+>
+> 代码示例6（嵌套结构）：
+>
+> ```python
+> from langchain.chat_models import init_chat_model
+> from dotenv import load_dotenv
+> import os
+> from pydantic import BaseModel, Field
+> 
+> # 从.env文件中加载环境变量
+> load_dotenv(override=True)
+> API_KEY = os.getenv("API_KEY")
+> BASE_URL = os.getenv("BASE_URL")
+> model = init_chat_model(
+>     model="deepseek-flash",
+>     model_provider="deepseek",
+>     api_key=API_KEY,
+>     base_url=BASE_URL
+> )
+> 
+> class Address(BaseModel):
+>     """地点描述"""
+>     city: str = Field(description="城市")
+>     district: str = Field(description="区域")
+> 
+> class Company(BaseModel):
+>     """公司信息"""
+>     name: str = Field(description="公司名称")
+>     address: Address = Field(description="公司所在地")
+> 
+> 
+> structured_model = model.with_structured_output(Company)
+> result = structured_model.invoke("阿里巴巴在杭州的滨江区")
+> print(result)
+> print(type(result))
+> ```
+>
+> 输出结果：
+>
+> ```python
+> name='阿里巴巴' address=Address(city='杭州', district='滨江区')
+> <class '__main__.Company'>
+> ```
+>
+> 注意：LLM能力有限，复杂的嵌套结构可能会出错，所以建议嵌套层级<=3层，使用清晰的description，必要时拆分成多个调用
+>
+> 代码示例7（限制条件）：
+>
+> ```python
+> from langchain.chat_models import init_chat_model
+> from dotenv import load_dotenv
+> import os
+> from pydantic import BaseModel, Field
+> 
+> # 从.env文件中加载环境变量
+> load_dotenv(override=True)
+> API_KEY = os.getenv("API_KEY")
+> BASE_URL = os.getenv("BASE_URL")
+> model = init_chat_model(
+>     model="deepseek-flash",
+>     model_provider="deepseek",
+>     api_key=API_KEY,
+>     base_url=BASE_URL
+> )
+> 
+> class Product(BaseModel):
+>     """产品信息（严格验证）"""
+>     name: str = Field(description="产品名称（字符串类型）",min_length=2)
+>     price: float = Field(description="价格，数字类型",gt=0)
+>     stock: int = Field(description="库存，整数类型",ge=0)
+> 
+> 
+> structured_model = model.with_structured_output(Product)
+> result = structured_model.invoke("苹果17 PRO MAX 价格是12999，当前库存100")
+> print(result)
+> print(type(result))
+> ```
+>
+> 输出结果：
+>
+> ```python
+> name='苹果17 PRO MAX' price=12999.0 stock=100
+> <class '__main__.Product'>
+> ```
+>
 > 
 
