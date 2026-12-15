@@ -3089,5 +3089,215 @@
 > <class '__main__.Product'>
 > ```
 >
+> **TypedDict的使用**
+>
+> TypedDict 是 Python 3.8+ 引入的一种类型提示工具，即带有类型声明的字典结构。适合需要快速定义字典结构且无需 Pydantic 重量级功能的场景。
+>
+> Annotated 用来在“类型”之外，再附加一些额外信息，即元数据。类似于 Pydantic 的 Field 。
+>
+> 代码示例1：
+>
+> ```python
+> from langchain.chat_models import init_chat_model
+> from dotenv import load_dotenv
+> import os
+> from typing_extensions import TypedDict, Annotated
+> 
+> # 从.env文件中加载环境变量
+> load_dotenv(override=True)
+> API_KEY = os.getenv("API_KEY")
+> BASE_URL = os.getenv("BASE_URL")
+> model = init_chat_model(
+>     model="deepseek-flash",
+>     model_provider="deepseek",
+>     api_key=API_KEY,
+>     base_url=BASE_URL
+> )
+> 
+> class Actor(TypedDict):
+>     """演员的信息"""
+>     name: Annotated[str, "演员的姓名"]
+>     role: Annotated[str, "扮演的角色"]
+> 
+> class MovieTypedDict(TypedDict):
+>     """电影的信息"""
+>     title: Annotated[str, "电影名称"]
+>     year: Annotated[int, "电影的上映时间，四位数"]
+>     director: Annotated[str, "电影的导演"]
+>     rating: Annotated[float, "电影的评分，满分是10分，可以保留一位小数"]
+>     cast: Annotated[list[Actor], "电影的演员列表"]  # 嵌套列表的结构
+> 
+> 
+> structured_model = model.with_structured_output(MovieTypedDict)
+> response = structured_model.invoke("给我介绍一下电影《哪吒之魔童降世》")
+> print(response)
+> print(type(response))
+> ```
+>
+> 输出结果：
+>
+> ```python
+> {'title': '哪吒之魔童降世', 'year': 2019, 'director': '饺子（杨宇）', 'rating': 8.4, 'cast': [{'name': '吕艳婷', 'role': '哪吒（儿童）配音'}, {'name': '囧森瑟夫', 'role': '哪吒（少年/变身）配音'}, {'name': '瀚墨', 'role': '敖丙配音'}, {'name': '张珈铭', 'role': '太乙真人配音'}, {'name': '陈浩', 'role': '李靖配音'}, {'name': '绿绮', 'role': '殷夫人配音'}, {'name': '杨卫', 'role': '申公豹配音'}]}
+> <class 'dict'>
+> ```
+>
+> 代码示例2：
+>
+> ```python
+> from langchain.chat_models import init_chat_model
+> from dotenv import load_dotenv
+> import os
+> from typing_extensions import TypedDict, Annotated
+> 
+> # 从.env文件中加载环境变量
+> load_dotenv(override=True)
+> API_KEY = os.getenv("API_KEY")
+> BASE_URL = os.getenv("BASE_URL")
+> model = init_chat_model(
+>     model="deepseek-flash",
+>     model_provider="deepseek",
+>     api_key=API_KEY,
+>     base_url=BASE_URL
+> )
+> 
+> 
+> class MovieTypedDict(TypedDict):
+>     """电影的信息"""
+>     title: Annotated[str, ...,"电影名称"]
+>     year: Annotated[int, ...,"电影的上映时间，四位数"]
+>     director: Annotated[str,..., "电影的导演"]
+>     rating: Annotated[float, ...,"电影的评分，满分是10分，可以保留一位小数"]
+> 
+> 
+> structured_model = model.with_structured_output(MovieTypedDict)
+> response = structured_model.invoke("根据这段话抽取盗梦空间的信息，不包含的信息可以留空：盗梦空间在2010年上映，导演是克里斯托弗·诺兰。")
+> print(response)
+> print(type(response))
+> ```
+>
+> 输出结果：
+>
+> ```python
+> {'title': '盗梦空间', 'year': 2010, 'director': '克里斯托弗·诺兰', 'rating': ''}
+> <class 'dict'>
+> ```
+>
+> 说明：上述代码的 ... 是Python的字面量，等价于 Ellipsis ，可以理解为占位符。下游框架（如LangChain）可以对 ... 作定制化处理，如LangChain中Annotated的 ... 表示当前字段是必须存在的，不可省略，用来指示模型的输出。
+>
+> **JSON Schema格式的使用**
+>
+> 这种方式需要按照JSON Schema规范拼接JSON字符串，比较繁琐，并且缺少校验机制。不推荐。
+>
+> 代码示例：
+>
+> ```python
+> from langchain.chat_models import init_chat_model
+> from dotenv import load_dotenv
+> import os
+> 
+> # 从.env文件中加载环境变量
+> load_dotenv(override=True)
+> API_KEY = os.getenv("API_KEY")
+> BASE_URL = os.getenv("BASE_URL")
+> model = init_chat_model(
+>     model="deepseek-flash",
+>     model_provider="deepseek",
+>     api_key=API_KEY,
+>     base_url=BASE_URL
+> )
+> 
+> 
+> json_schema = {
+>     "title": "Movie",
+>     "description": "A movie with details",
+>     "type": "object",
+>     "properties": {
+>         "title": {
+>             "type": "string",
+>             "description": "The title of the movie"
+>         },
+>         "year": {
+>             "type": "integer",
+>             "description": "The year the movie was released"
+>         },
+>         "director": {
+>             "type": "string",
+>             "description": "The director of the movie"
+>         },
+>         "rating": {
+>             "type": "number",
+>             "description": "The movie's rating out of 10"
+>         }
+>     },
+>     "required": ["title", "year", "director", "rating"]
+> }
+> 
+> 
+> structured_model = model.with_structured_output(json_schema,method="json_schema")
+> response = structured_model.invoke("介绍电影《醉拳》的信息")
+> print(response)
+> print(type(response))
+> ```
+>
+> 输出结果：
+>
+> ```python
+> {'title': '醉拳', 'year': 1978, 'director': '袁和平', 'rating': 7.5}
+> <class 'dict'>
+> ```
+>
+> **@dataclass方式**
+>
+> @dataclass是 Python 标准库 dataclasses 提供的类装饰器，用于简化“以字段为核心”的数据类定义。给类加上 @dataclass 后，Python 会根据字段声明自动生成常用方法，例如：
+>
+> * ```__init__```
+> * ```__repr__```
+> * ```__eq__```
+>
+> 代码示例：
+>
+> ```python
+> from dataclasses import dataclass
+> from pydantic import Field
+> from langchain.chat_models import init_chat_model
+> from dotenv import load_dotenv
+> import os
+> 
+> # 从.env文件中加载环境变量
+> load_dotenv(override=True)
+> API_KEY = os.getenv("API_KEY")
+> BASE_URL = os.getenv("BASE_URL")
+> model = init_chat_model(
+>     model="deepseek-flash",
+>     model_provider="deepseek",
+>     api_key=API_KEY,
+>     base_url=BASE_URL
+> )
+> 
+> 
+> @dataclass
+> class Movie():
+>     """
+>     电影的详细信息
+>     """
+>     title: str = Field(description="电影标题")
+>     year: int = Field(description="电影上映年份")
+>     director: str = Field(description="导演")
+>     rating: float = Field(description="电影评分，满分十分")
+> 
+> 
+> structured_model = model.with_structured_output(Movie)
+> response = structured_model.invoke("介绍电影《醉拳》的信息")
+> print(response)
+> print(type(response))
+> ```
+>
+> 输出结果：
+>
+> ```python
+> {'title': '醉拳', 'year': 1978, 'director': '袁和平', 'rating': 7.6}
+> <class 'dict'>
+> ```
+>
 > 
 
