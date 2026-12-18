@@ -3299,5 +3299,217 @@
 > <class 'dict'>
 > ```
 >
+
+### 获取结构化输出结果
+
+> **使用with_structured_output**
+>
+> 这种方式是 最新 、 最简洁 的API，直接让模型“理解”你需要的数据结构，并返回解析好的对象。此外，我们可以在with_structured_output方法中传入 include_raw=True 参数，表示返回解析前的 原始AIMessage ，从而访问令牌用量等元数据。
+>
+> 代码示例：
+>
+> ```python
+> from dataclasses import dataclass
+> from pydantic import Field
+> from langchain.chat_models import init_chat_model
+> from dotenv import load_dotenv
+> import os
+> from rich import print as rprint
+> 
+> # 从.env文件中加载环境变量
+> load_dotenv(override=True)
+> API_KEY = os.getenv("API_KEY")
+> BASE_URL = os.getenv("BASE_URL")
+> model = init_chat_model(
+>     model="deepseek-flash",
+>     model_provider="deepseek",
+>     api_key=API_KEY,
+>     base_url=BASE_URL
+> )
+> 
+> 
+> @dataclass
+> class Movie():
+>     """
+>     电影的详细信息
+>     """
+>     title: str = Field(description="电影标题")
+>     year: int = Field(description="电影上映年份")
+>     director: str = Field(description="导演")
+>     rating: float = Field(description="电影评分，满分十分")
+> 
+> 
+> structured_model = model.with_structured_output(Movie,include_raw=True)
+> response = structured_model.invoke("介绍电影《醉拳》的信息")
+> print(type(response))
+> rprint(response)
+> ```
+>
+> 输出结果：
+>
+> ```python
+> <class 'dict'>
+> {
+>     'raw': AIMessage(
+>         content='',
+>         additional_kwargs={
+>             'refusal': None,
+>             'reasoning_content': "The user wants information about the movie 《醉拳》 (Drunken Master). I should 
+> call the Movie tool. But wait — the parameters require title, year, director, rating. Let me think about which 
+> version. 《醉拳》 is a 1978 Hong Kong martial arts film directed by Yuen Woo-ping, starring Jackie Chan. Rating... 
+> I need to provide something. The tool seems to be a way to look up / record movie details. Since I have to supply 
+> all required fields, I'll use the well-known 1978 film info: title 醉拳, year 1978, director 袁和平 (Yuen 
+> Woo-ping), rating around 7.5.\n\nLet me call the tool.\n\nNote there's also 醉拳 II (1994) also directed by Lau 
+> Kar-leung... Actually Drunken Master II (1994) was directed by Lau Kar-leung. And 醉拳 III (1994) by Chia-Liang 
+> Liu. The classic is 1978.\n\nI'll call for the 1978 one."
+>         },
+>         response_metadata={
+>             'token_usage': {
+>                 'completion_tokens': 309,
+>                 'prompt_tokens': 359,
+>                 'total_tokens': 668,
+>                 'completion_tokens_details': {
+>                     'accepted_prediction_tokens': None,
+>                     'audio_tokens': None,
+>                     'reasoning_tokens': 218,
+>                     'rejected_prediction_tokens': None,
+>                     'text_tokens': None
+>                 },
+>                 'prompt_tokens_details': {
+>                     'audio_tokens': None,
+>                     'cache_write_tokens': None,
+>                     'cached_tokens': 128,
+>                     'image_tokens': None,
+>                     'text_tokens': None
+>                 },
+>                 'prompt_cache_hit_tokens': 128,
+>                 'prompt_cache_miss_tokens': 231
+>             },
+>             'model_provider': 'deepseek',
+>             'model_name': 'deepseek-flash',
+>             'system_fingerprint': '73542ed2c8053d571c85d712aa4ac397',
+>             'id': 'aa7d7f13-2e28-4226-b9e5-3200ff094be8',
+>             'finish_reason': 'tool_calls',
+>             'logprobs': None
+>         },
+>         id='lc_run--01a28858-a60d-74c5-a2d8-c86318e30ab5-0',
+>         tool_calls=[
+>             {
+>                 'name': 'Movie',
+>                 'args': {'title': '醉拳', 'year': 1978, 'director': '袁和平', 'rating': 7.6},
+>                 'id': 'call_00_KMSlVuGljWcvZrCt7Bez5990',
+>                 'type': 'tool_call'
+>             }
+>         ],
+>         invalid_tool_calls=[],
+>         usage_metadata={
+>             'input_tokens': 359,
+>             'output_tokens': 309,
+>             'total_tokens': 668,
+>             'input_token_details': {'cache_read': 128},
+>             'output_token_details': {'reasoning': 218}
+>         }
+>     ),
+>     'parsed': {'title': '醉拳', 'year': 1978, 'director': '袁和平', 'rating': 7.6},
+>     'parsing_error': None
+> }
+> ```
+>
+> 输出包含了完整的输出响应，包含三个字段
+>
+> * raw：返回的原始AIMessage。
+> * parsed：解析后的输出
+> * parsing_error：解析错误，当前用的是Pydantic，校验，格式不符合schema会导致报错。其它三种方式不符合schema不会导致报错。
+>
+> **使用输出解析器(不推荐)**
+>
+> 这种方法更传统，依赖于在提示词中明确指示模型输出特定格式的文本，然后使用解析器进行转换。其流程是： 提示词指导 (引导生成指定类型） → 模型生成文本 → 解析器转换 。
+>
+> 代码示例：
+>
+> ```python
+> from langchain_core.output_parsers import JsonOutputParser
+> from langchain_core.prompts import ChatPromptTemplate
+> from pydantic import BaseModel, Field
+> from langchain.chat_models import init_chat_model
+> from dotenv import load_dotenv
+> import os
+> # 1. 创建提示词模板
+> prompt_template = ChatPromptTemplate.from_messages([
+>  ("system","回答用户问题,必须始终输出一个包含title(电影标题)和year(上映年份)的JSON 对象"),
+>  ("human","问题：{question}")
+> ])
+> # 2. 模型初始化
+> # 从.env文件中加载环境变量
+> load_dotenv(override=True)
+> model = init_chat_model(
+>   model="gpt-5.4-mini",
+>   model_provider="openai",
+>   api_key=os.getenv("API_KEY"),
+>   base_url=os.getenv("BASE_URL")
+> )
+> # 3. 定义结构
+> class Movie(BaseModel):
+>   """电影信息"""
+>   title: str = Field(description="电影标题")
+>   year: int = Field(description="上映年份")
+> # 4. 创建输出解析器
+> parser = JsonOutputParser(pydantic_object=Movie)
+> # 5. 创建链
+> chain = prompt_template | model | parser
+> # 6. 调用（返回字典）
+> response = chain.invoke({"question": "介绍电影《盗梦空间》"})
+> #
+> # response =
+> parser.invoke(model.invoke(prompt_template.invoke({"question":"介绍电影《盗梦空间》"})))
+> print(response)
+> ```
+
+### 智能体（Agent）
+
+> 在大模型应用开发中，智能体通常指一种以 大语言模型为推理与决策核心 ，结合 记忆 、 工具调用与环境交互能力，能够进行规划决策并执行复杂任务以达成目标的软件系统。
+>
+> **Agent的关键能力**
+>
+> * 理解用户问题
+> * 如何拆解任务
+> * 判断是否需要工具
+> * 需要调用哪些工具
+> * 如何利用好工具结果 生成回答&推进任务
+>
+> **Agent的核心组件**
+>
+> ![](images/LangChain/agent_structure.jpg)
+>
+> 实际开发中几个要素并不需要同时出现，一句话总结
+>
+> * 必须的：行动（Action）
+> * 几乎总是存在的：工具（Tool）
+> * 有条件存在的：规划决策（Planning）
+> * 最容易被省略的：记忆（Memory）
+>
+> **创建Agent**
+>
+> LangChain 在 1.0 版本后，团队做出了彻底重构：将所有 Agent 的创建方式统一为一个入口：create_agent()。它取代了旧版本中的 create_react_agent 、 create_json_agent 、create_tool_calling_agent 等多种分支函数，真正让开发者用一行代码即可创建任何类型的智能体。同时在底层通过“中间件机制（Middleware）”和“标准模型接口（invoke / stream）”实现全局统一。这让框架更轻、更稳，也更易于被集成到其他 Agent 平台中。
+>
+> 代码示例：
+>
+> ```python
+> from langchain.chat_models import init_chat_model
+> from langchain.agents import create_agent
+> # 1. 初始化模型
+> model = init_chat_model("gpt-4o-mini", model_provider="openai")
+> # 2. 创建 agent（一步完成）
+> agent = create_agent(
+>   model=model,
+>   tools=[tool1, tool2],
+>   system_prompt="Agent 的行为指令"  # 可选
+> )
+> # 3. 调用
+> result = agent.invoke({
+>   "messages": [{"role": "user", "content": "问题"}]
+> })
+> ```
+>
 > 
 
