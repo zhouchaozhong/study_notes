@@ -3511,5 +3511,740 @@
 > })
 > ```
 >
+> **Agent的基本用法**
+>
+> Agent中模型的传入方式：
+>
+> 1. 传入模型字符串
+>
+>    ```python
+>    from langchain.agents import create_agent
+>    from dotenv import load_dotenv
+>    
+>    # 从.env文件中加载环境变量
+>    load_dotenv(override=True)
+>    
+>    agent = create_agent(
+>        model="deepseek:deepseek-flash"
+>    )
+>    print(type(agent))
+>    ```
+>
+> 2. 传入模型对象
+>
+>    ```python
+>    from langchain.agents import create_agent
+>    from langchain.chat_models import init_chat_model
+>    from dotenv import load_dotenv
+>    import os
+>    
+>    # 从.env文件中加载环境变量
+>    load_dotenv(override=True)
+>    API_KEY = os.getenv("API_KEY")
+>    BASE_URL = os.getenv("BASE_URL")
+>    model = init_chat_model(
+>        model="deepseek-flash",
+>        model_provider="deepseek",
+>        api_key=API_KEY,
+>        base_url=BASE_URL
+>    )
+>    
+>    agent = create_agent(
+>        model=model
+>    )
+>    print(type(agent))
+>    ```
+>
+> **如何调用Agent**
+>
+> 代码示例：
+>
+> ```python
+> from langchain.agents import create_agent
+> from langchain.chat_models import init_chat_model
+> from dotenv import load_dotenv
+> import os
+> from rich import print as rprint
+> 
+> # 从.env文件中加载环境变量
+> load_dotenv(override=True)
+> API_KEY = os.getenv("API_KEY")
+> BASE_URL = os.getenv("BASE_URL")
+> model = init_chat_model(
+>     model="deepseek-flash",
+>     model_provider="deepseek",
+>     api_key=API_KEY,
+>     base_url=BASE_URL
+> )
+> 
+> agent = create_agent(
+>     model=model
+> )
+> 
+> response = agent.invoke({
+>     "messages": [
+>         {"role":"system","content": "你是一个资深的游戏玩家，擅长以通俗易懂的方式回答游戏相关问题"},
+>         {"role":"user","content": "请简单介绍一下《星露谷物语》这款游戏"}
+>     ]
+> })
+> 
+> rprint(response)
+> ```
+>
+> **绑定工具**
+>
+> AI智能体工作流程：
+>
+> ![](./images/LangChain/agent_flow.jpg)
+>
+> LangChain内置工具列表：https://docs.langchain.com/oss/python/integrations/tools
+>
+> 绑定一个自定义工具
+>
+> 代码示例：
+>
+> ```python
+> from langchain_core.tools import tool
+> from langchain.agents import create_agent
+> from langchain.chat_models import init_chat_model
+> from dotenv import load_dotenv
+> import os
+> from rich import print as rprint
+> 
+> # 从.env文件中加载环境变量
+> load_dotenv(override=True)
+> API_KEY = os.getenv("API_KEY")
+> BASE_URL = os.getenv("BASE_URL")
+> model = init_chat_model(
+>     model="deepseek-flash",
+>     model_provider="deepseek",
+>     api_key=API_KEY,
+>     base_url=BASE_URL
+> )
+> 
+> # 定义一个工具
+> @tool(parse_docstring=True)
+> def get_weather(city: str):
+>     """
+>     查询天气的工具
+> 
+>     Args:
+>         city : 城市名称
+>     """
+>     return f"{city} 天气晴朗，温度是20℃"
+> 
+> # 创建一个智能体
+> agent = create_agent(
+>     model=model,
+>     tools=[get_weather],
+> )
+> 
+> response = agent.invoke({
+>     "messages": [
+>         {"role":"system","content": "你是一个天气查询的助手，根据用户提问查询天气，如果问题跟天气无关，你可以说：我不清楚这个问题的答案"},
+>         {"role":"user","content": "北京的天气如何？"}
+>     ]
+> })
+> 
+> rprint(response)
+> ```
+>
+> 注意点：跟我们之前的大模型调用工具不同，大模型没有能力自动调用工具，需要我们根据返回的消息里面的工具调用列表，自己去调用工具，而agent可以自动去调用我们定义的工具。
+>
+> 调用langchain内置工具
+>
+> 代码示例：
+>
+> ```python
+> from langchain.agents import create_agent
+> from langchain.chat_models import init_chat_model
+> from dotenv import load_dotenv
+> import os
+> from langchain_tavily import TavilySearch
+> from rich import print as rprint
+> 
+> # 从.env文件中加载环境变量
+> load_dotenv(override=True)
+> API_KEY = os.getenv("API_KEY")
+> BASE_URL = os.getenv("BASE_URL")
+> model = init_chat_model(
+>     model="deepseek-flash",
+>     model_provider="deepseek",
+>     api_key=API_KEY,
+>     base_url=BASE_URL
+> )
+> 
+> # 使用langchain内置工具
+> web_search = TavilySearch(
+>     max_results=2,
+>     tavily_api_key=os.getenv("TAVILY_API_KEY")
+> )
+> 
+> # 创建一个智能体
+> agent = create_agent(
+>     model=model,
+>     tools=[web_search],
+> )
+> 
+> response = agent.invoke({
+>     "messages": [
+>         {"role":"user","content": "帮我查询一下2025年诺贝尔物理学奖得主是谁？"}
+>     ]
+> })
+> 
+> rprint(response)
+> ```
+>
+> 调用多个工具
+>
+> ```python
+> from langchain_core.tools import tool
+> from langchain.agents import create_agent
+> from langchain.chat_models import init_chat_model
+> from dotenv import load_dotenv
+> import os
+> from rich import print as rprint
+> 
+> # 从.env文件中加载环境变量
+> load_dotenv(override=True)
+> API_KEY = os.getenv("API_KEY")
+> BASE_URL = os.getenv("BASE_URL")
+> model = init_chat_model(
+>     model="deepseek-flash",
+>     model_provider="deepseek",
+>     api_key=API_KEY,
+>     base_url=BASE_URL
+> )
+> 
+> 
+> @tool(parse_docstring=True)
+> def get_weather(city: str):
+>     """
+>     天气查询工具
+> 
+>     Args:
+>         city: 城市名称
+>     """
+>     return f"{city}今天天气挺好"
+> 
+> @tool(parse_docstring=True)
+> def get_news():
+>     """
+>     新闻查询工具
+>     """
+>     return "近期，受全球储蓄芯片短缺等多重因素影响，多地回收商称废旧手机回收市场迎来“火热潮”，回收价格普遍上涨，旧手机成“香饽饽”。"
+> 
+> # 创建一个智能体
+> agent = create_agent(
+>     model=model,
+>     tools=[get_weather,get_news],
+> )
+> 
+> response = agent.invoke({
+>     "messages": [
+>         {"role":"user","content": "你好，杭州今天的天气如何？今天有哪些新闻？"}
+>     ]
+> })
+> 
+> rprint(response)
+> ```
+>
+
+### Agent高级用法
+
+> **agent名称设置**
+>
+> 经典使用场景
+>
+> name 在 Multi-Agent 场景中最常被提及，用于区分不同的 Agent。但它的作用并不局限于多 Agent编排。在实际工程中，出现如下场景，通常都建议为 Agent 设置一个清晰且稳定的 name 。
+>
+> 1. 流式输出归因
+>
+>    在启用流式输出时，name 可用于 标识当前输出内容来自哪个 Agent 。这在多 Agent 协作、Agent 嵌套调用，或前端需要实时展示不同执行主体输出时尤其有用，便于准确区分 token 或事件的来源。
+>
+> 2. 消息身份标记
+>
+>    设置 name 后，Agent 产生的 AIMessage 会携带对应的name信息 。这使得系统在保存会话记录 、 回放执行过程 、 构建审计日志或前端展示消息角色时，能够明确识别消息的生成者。
+>
+> 3. 调试与trace可读性
+>
+>    在调试、日志分析和链路追踪过程中，name 可以作为 Agent 的稳定标识，帮助开发者 快速判断当前执行的是哪个 Agent 。当系统中存在多个能力相近的 Agent，或一个 Agent 被嵌套在更复杂的工作流中时，名称能够显著提升trace 的可读性 和 问题定位效率。
+>
+> 4. 组件化封装
+>
+>    在工程实践中，Agent 常被封装为可复用的能力模块，例如检索助手、SQL 助手、报告生成助手等。为 Agent 设置 name ，有助于在模块注册、运行监控、日志归档和能力复用时保持一致的身份标识。如果后续需要将该 Agent 进一步作为子图节点、工具能力或子模块接入更复杂系统，也能降低维护和迁
+>    移成本。
+>
+> 5. 前端展示与运行态可观测性
+>
+>    在带有可视化界面的应用中，name 还可以直接作为运行时展示标识使用。例如，在执行面板中显示“当前活跃 Agent”“本轮输出来源”或“调用链路中的执行节点”时，name 能帮助开发者和用户更直观地理解系统当前的执行状态。
+>
+> 6. 作为稳定的运行时身份标识
+>
+>    从更通用的角度看，name 可以理解为 Agent 在系统中的“ 运行时身份 ID ”。相比临时性的展示名称，一个稳定、规范的 name 更适合用于 日志检索 、 监控统计 、 链路分析 和跨模块协作 ，因此在生产环境中通常建议显式设置，而不是依赖默认行为。
+>
+> 代码示例：
+>
+> ```python
+> from langchain_core.tools import tool
+> from langchain.agents import create_agent
+> from langchain.chat_models import init_chat_model
+> from dotenv import load_dotenv
+> import os
+> from rich import print as rprint
+> 
+> # 从.env文件中加载环境变量
+> load_dotenv(override=True)
+> API_KEY = os.getenv("API_KEY")
+> BASE_URL = os.getenv("BASE_URL")
+> model = init_chat_model(
+>     model="deepseek-flash",
+>     model_provider="deepseek",
+>     api_key=API_KEY,
+>     base_url=BASE_URL
+> )
+> 
+> 
+> @tool(parse_docstring=True)
+> def get_weather(city: str):
+>     """
+>     天气查询工具
+> 
+>     Args:
+>         city: 城市名称
+>     """
+>     return f"{city}今天天气挺好"
+> 
+> @tool(parse_docstring=True)
+> def get_news():
+>     """
+>     新闻查询工具
+>     """
+>     return "近期，受全球储蓄芯片短缺等多重因素影响，多地回收商称废旧手机回收市场迎来“火热潮”，回收价格普遍上涨，旧手机成“香饽饽”。"
+> 
+> # 创建一个智能体
+> agent = create_agent(
+>     model=model,
+>     name="智能体01号",
+>     tools=[get_weather,get_news],
+> )
+> 
+> response = agent.invoke({
+>     "messages": [
+>         {"role":"user","content": "你好，杭州今天的天气如何？今天有哪些新闻？"}
+>     ]
+> })
+> 
+> rprint(response)
+> ```
+>
+> **系统提示词**
+>
+> 使用 create_agent 创建 Agent 时，需传入 模型 和 工具 、可选地传入 系统提示词 。提示词为Agent提供了任务背景、行为准则和操作指南。
+>
+> 系统指令，即SystemMessage，通过 system_prompt 设置，定义 Agent 行为。这个参数可以是 str或者 SystemMessage类型 。
+>
+> 使用建议：
+>
+> * 明确说明 Agent 的角色
+> * 定义输出格式
+> * 说明何时使用工具
+>
+> 代码示例：
+>
+> ```python
+> from langchain_core.tools import tool
+> from langchain.agents import create_agent
+> from langchain.chat_models import init_chat_model
+> from dotenv import load_dotenv
+> import os
+> from rich import print as rprint
+> 
+> # 从.env文件中加载环境变量
+> load_dotenv(override=True)
+> API_KEY = os.getenv("API_KEY")
+> BASE_URL = os.getenv("BASE_URL")
+> model = init_chat_model(
+>     model="deepseek-flash",
+>     model_provider="deepseek",
+>     api_key=API_KEY,
+>     base_url=BASE_URL
+> )
+> 
+> 
+> @tool(parse_docstring=True)
+> def get_weather(city: str):
+>     """
+>     天气查询工具
+> 
+>     Args:
+>         city: 城市名称
+>     """
+>     return f"{city}今天天气挺好"
+> 
+> @tool(parse_docstring=True)
+> def get_news():
+>     """
+>     新闻查询工具
+>     """
+>     return "近期，受全球储蓄芯片短缺等多重因素影响，多地回收商称废旧手机回收市场迎来“火热潮”，回收价格普遍上涨，旧手机成“香饽饽”。"
+> 
+> # 创建一个智能体
+> agent = create_agent(
+>     model=model,
+>     name="智能体01号",
+>     tools=[get_weather,get_news],
+>     system_prompt="你是一个天气和新闻查询助手，可以调用工具帮助用户查询天气和新闻。"
+> )
+> 
+> response = agent.invoke({
+>     "messages": [
+>         {"role":"user","content": "你好，杭州今天的天气如何？今天有哪些新闻？"}
+>     ]
+> })
+> 
+> rprint(response)
+> ```
+>
+
+### Agent结构化输出
+
+> **模型 vs Agent的结构化输出对比**
+>
+> | 维度     | 模型的结构化输出                             | Agent 结构化输出                                |
+> | -------- | -------------------------------------------- | ----------------------------------------------- |
+> | 操作对象 | 作用于 大模型对象                            | 作用于 Agent                                    |
+> | 解析时机 | 每次模型调用 生成 AIMessage 时，进行解析     | 仅在 Agent 决定 "任务结束" 并输出最终答案时解析 |
+> | 数据流转 | 模型 ->结构化对象                            | 模型->工具->反思 ->... ->结构化对象             |
+> | 绑定方式 | 使用 with_structured_output                  | 使用 response_format 参数                       |
+> | 适用场景 | 单次、确定性的任务（如提取字段、翻译、分类） | 多步、复杂推理 的任务（如查文档后汇总报表）     |
+>
+> **结构化输出的4种策略**
+>
+> 1. ProviderStrategy（使用模型提供商的 原生结构化输出功能 实现结构化输出。）
+>    * 这里所说的“原生结构化输出”指的是大语言模型（LLM）提供商通过其API直接提供的、在模型响应阶段就强制保证输出格式符合预定规范的能力，这种能力能够在模型生成内容的源头确保结构化准确性。
+>    * 适用于支持原生结构化输出的模型，比如OpenAI、Anthropic Claude或xAI Grok等。
+> 2. ToolStrategy （对于不支持原生结构化输出的模型，LangChain采用“ToolStrategy”工具调用的方式实现结构化输出。）
+>    * 此策略兼容绝大多数 支持工具调用 的现代模型，其核心原理是动态创建一个" 虚拟工具 "，该工具的输入参数对应着期望的数据结构。
+>    * 当模型需要生成最终答案时，系统会引导模型 "调用"这个虚拟工具 ，从而间接产生符合要求的结构化数据。
+> 3. type / AutoStrategy（官方没有在参数列表或官方文档列出这种策略，但阅读源码可以看到。）
+>    * 当我们直接传入一个定义类型时，LangChain会自动包装为AutoStrategy，触发自动选择策略 ：如果模型支持原生结构化输出（如OpenAI、Anthropic Claude或xAI Grok），则优先使用ProviderStrategy；否则使用ToolStrategy。
+>    * 特别注意：在LangChain 1.0及以上版本中，直接传递模式（如response_format=ContactInfo）不再支持，必须显式使用ToolStrategy或ProviderStrategy。（经过测试，目前LangChain 1.2版本还可使用）。
+> 4. None（默认配置，表示不以结构化输出，以 自然语言响应用户问题。）
+>
+> 总结：在实际大模型Agent开发场景中，如果使用到了结构化输出，推荐使用 “ToolStrategy”策略 ，所以后续重点介绍这种策略方式结构化输出。
+>
+> 代码示例：
+>
+> ```python
+> from langchain.agents.structured_output import ToolStrategy
+> from langchain.agents import create_agent
+> from langchain.chat_models import init_chat_model
+> from dotenv import load_dotenv
+> import os
+> from pydantic import BaseModel, Field
+> from rich import print as rprint
+> 
+> # 从.env文件中加载环境变量
+> load_dotenv(override=True)
+> API_KEY = os.getenv("API_KEY")
+> BASE_URL = os.getenv("BASE_URL")
+> model = init_chat_model(
+>     model="deepseek-flash",
+>     model_provider="deepseek",
+>     api_key=API_KEY,
+>     base_url=BASE_URL
+> )
+> 
+> # 使用Pydantic结构化方式定义
+> class ContractInfo(BaseModel):
+>     """用户的联系方式"""
+>     name: str = Field(description="用户姓名")
+>     phone: str = Field(description="用户电话")
+>     email: str  = Field(description="用户邮箱")
+> 
+> # 创建一个智能体
+> agent = create_agent(
+>     model=model,
+>     name="智能体01号",
+>     response_format=ToolStrategy(ContractInfo)
+> )
+> 
+> response = agent.invoke({
+>     "messages": [
+>         {"role":"user","content": "从以下信息中提取用户信息，小明的邮箱是：xm@gmail.com，小明的电话是：13888888888"},
+>     ]
+> })
+> 
+> rprint(response)
+> print(type(response["structured_response"]))
+> ```
+>
+
+### ToolStrategy使用详解
+
+> ToolStrategy的配置包含三个主要参数：
+>
+> * schema（必需参数）：与提供商策略的schema参数功能一致，支持 Pydantic模型 、TypedDict 、 JSON Schema 、 数据类(@dataclass) ，同时还支持联合类型 Union[类型1, 类型2] （允许模型根据输入内容选择最匹配的数据结构）。
+> * tool_message_content（可选参数）：用于自定义生成结构化输出时，会话历史中记录的提示信息。默认使用展示输出数据的标准响应语句。
+> * handle_errors（可选参数）：用于指定数据校验失败时的重试策略， 默认值为True 。
+>
+> **结构化输出：schema参数**
+>
+> 代码示例1：
+>
+> ```python
+> from langchain.agents.structured_output import ToolStrategy
+> from langchain.agents import create_agent
+> from langchain.chat_models import init_chat_model
+> from dotenv import load_dotenv
+> import os
+> from pydantic import BaseModel, Field
+> from rich import print as rprint
+> 
+> # 从.env文件中加载环境变量
+> load_dotenv(override=True)
+> API_KEY = os.getenv("API_KEY")
+> BASE_URL = os.getenv("BASE_URL")
+> model = init_chat_model(
+>     model="deepseek-flash",
+>     model_provider="deepseek",
+>     api_key=API_KEY,
+>     base_url=BASE_URL
+> )
+> 
+> # 使用Pydantic结构化方式定义
+> class ContractInfo(BaseModel):
+>     """用户的联系方式"""
+>     name: str = Field(description="用户姓名")
+>     phone: str = Field(description="用户电话")
+>     email: str  = Field(description="用户邮箱")
+> 
+> # 创建一个智能体
+> agent = create_agent(
+>     model=model,
+>     name="智能体01号",
+>     response_format=ToolStrategy(schema=ContractInfo),
+> )
+> 
+> response = agent.invoke({
+>     "messages": [
+>         {"role":"user","content": "从以下信息中提取用户信息，小明的邮箱是：xm@gmail.com，小明的电话是：13888888888"},
+>     ]
+> })
+> 
+> rprint(response)
+> print(type(response["structured_response"]))
+> ```
+>
+> 代码示例2：
+>
+> ```python
+> from typing import Union
+> from langchain.agents.structured_output import ToolStrategy
+> from langchain.agents import create_agent
+> from langchain.chat_models import init_chat_model
+> from dotenv import load_dotenv
+> import os
+> from pydantic import BaseModel, Field
+> from rich import print as rprint
+> 
+> # 从.env文件中加载环境变量
+> load_dotenv(override=True)
+> API_KEY = os.getenv("API_KEY")
+> BASE_URL = os.getenv("BASE_URL")
+> model = init_chat_model(
+>     model="deepseek-flash",
+>     model_provider="deepseek",
+>     api_key=API_KEY,
+>     base_url=BASE_URL
+> )
+> 
+> # 使用Pydantic结构化方式定义
+> class ContractInfo(BaseModel):
+>     """用户的联系方式"""
+>     name: str = Field(description="用户姓名")
+>     phone: str = Field(description="用户电话")
+>     email: str  = Field(description="用户邮箱")
+> 
+> class EventInfo(BaseModel):
+>     """事件详情"""
+>     event_name: str = Field(description="事件名称")
+>     date: str = Field(description="事件发生日期")
+> 
+> # 创建一个智能体
+> agent = create_agent(
+>     model=model,
+>     name="智能体01号",
+>     response_format=ToolStrategy(schema=Union[ContractInfo,EventInfo]),
+> )
+> 
+> response = agent.invoke({
+>     "messages": [
+>         # {"role":"user","content": "从以下信息中提取用户信息，小明的邮箱是：xm@gmail.com，小明的电话是：13888888888"},
+>         {"role":"user","content": "从这段话中抽取结构化信息：2026年高考报名人数突破1200万"}
+>     ]
+> })
+> 
+> rprint(response)
+> print(type(response["structured_response"]))
+> ```
+>
+> 注意点：ToolStrategy允许指定多个类型“ Union[类型1, 类型2] ”这种写法，LLM能够根据输入文本的内容，智能地选择最合适的一个数据模型（Schema）来生成结构化输出，但是最终会只有一种类型输出。适用于根据不同输入内容，生成不同的结构化输出的场景，但是底层工具转换结构化输出只会转换成一种结构化类型输出。
+>
+> **自定义工具消息：tool_message_content参数**
+>
+> 我们可以通过ToolStrategy的 tool_message_content 参数定制其消息内容，将指定的内容写入对话历史的提示信息，这样做的好处如下：
+>
+> * 在最终用户可见的对话流中，使用更自然的消息替代原始数据。
+> * 用简短的确认信息替代可能很长的数据块， 减少token消耗 。
+>
+> 举例：
+>
+> 当不设置 tool_message_content时，模型收到的 ToolMessage里就包含了像 {"name": "张三", "email":"zhangsan@email.com"} 这样的具体数据。当设置了tool_message_content时，模型收到的ToolMessage只是一个预定义的确认信息，如“ 格式化输出成功！ ”。这种方式节省了上下文窗口的令牌消耗，并且让对话流对最终用户更友好。
+>
+> 说明：无论 tool_message_content如何设置，成功提取的结构化数据最终都会正确存入result["structured_response"] 返回，自定义消息仅影响对话历史中的一条记录。
+>
+> 代码示例：
+>
+> ```python
+> from langchain.agents.structured_output import ToolStrategy
+> from langchain.agents import create_agent
+> from langchain.chat_models import init_chat_model
+> from dotenv import load_dotenv
+> import os
+> from langchain_core.messages import HumanMessage
+> from pydantic import BaseModel, Field
+> from rich import print as rprint
+> 
+> # 从.env文件中加载环境变量
+> load_dotenv(override=True)
+> API_KEY = os.getenv("API_KEY")
+> BASE_URL = os.getenv("BASE_URL")
+> model = init_chat_model(
+>     model="deepseek-flash",
+>     model_provider="deepseek",
+>     api_key=API_KEY,
+>     base_url=BASE_URL
+> )
+> 
+> # 使用Pydantic结构化方式定义
+> class ContractInfo(BaseModel):
+>     """用户的联系方式"""
+>     name: str = Field(description="用户姓名")
+>     phone: str = Field(description="用户电话")
+>     email: str  = Field(description="用户邮箱")
+> 
+> 
+> # 创建一个智能体
+> agent = create_agent(
+>     model=model,
+>     name="智能体01号",
+>     response_format=ToolStrategy(
+>         schema=ContractInfo,
+>         tool_message_content="已成功抽取信息"
+>     ),
+> )
+> 
+> response = agent.invoke({
+>     "messages": [
+>         HumanMessage("从以下信息中提取用户信息，小明的邮箱是：xm@gmail.com，小明的电话是：13888888888")
+>     ]
+> })
+> 
+> rprint(response)
+> print(type(response["structured_response"]))
+> ```
+>
+> **错误处理：handle_errors参数**
+>
+> 受限于模型能力，大模型输出的内容可能并 不符合格式要求 ，ToolStrategy通过其 handle_errors参数提供了结构化过程错误处理策略，以下是主要的几种方式及其用途：
+>
+> * handle_errors=True： LangChain默认方式 ， 捕获所有异常 ，并使用LangChain内置的、信息明确的错误消息模板提示模型重试，确保最终能得到符合预定格式的有效数据。适用于大多数希望自动处理错误的通用场景。
+> * handle_errors=False：关闭自动重试机制，任何异常都会直接抛出 ，会 中断程序运行。
+> * handle_errors="自定义字符串"：捕获所有异常，但使用开发者 预设的固定字符串 作为错误消息。适用于需要统一、友好的用户提示，或进行特定业务引导的场景。
+> * handle_errors=ExceptionType：仅 捕获指定类型(如ValueError) 或元组中的异常类型并进行重试， 其他异常直接抛出 。适用于需要精准控制 ，只对特定错误进行重试的场景。
+>   * 默认情况下，LangChain会处理结构化输出处理时抛出的两类异常：
+>     * MultipleStructuredOutputsError（多结构化输出错误，当返回的工具调用请求数量大于1时，抛出该异常，默认情况下LangChain会拦截异常并提醒模型重试。）
+>     * StructuredOutputValidationError（输出结构化验证错误，当输出格式不符合结构化要求时，抛出上述异常。默认情况下LangChain会拦截该异常并自动重试。）
+> * handle_errors=callable：灵活性最高的方式，使用开发者 自定义的函数来处理异常 ，可根据不同的异常类型返回差异化的提示信息。适用于需要复杂、精细化错误处理的场景。
+>
+> 代码示例：
+>
+> ```python
+> from typing import Union
+> from langchain.agents.structured_output import ToolStrategy, MultipleStructuredOutputsError,StructuredOutputValidationError
+> from langchain.agents import create_agent
+> from langchain.chat_models import init_chat_model
+> from dotenv import load_dotenv
+> import os
+> from langchain_core.messages import HumanMessage
+> from pydantic import BaseModel, Field
+> from rich import print as rprint
+> 
+> # 从.env文件中加载环境变量
+> load_dotenv(override=True)
+> API_KEY = os.getenv("API_KEY")
+> BASE_URL = os.getenv("BASE_URL")
+> model = init_chat_model(
+>     model="deepseek-flash",
+>     model_provider="deepseek",
+>     api_key=API_KEY,
+>     base_url=BASE_URL
+> )
+> 
+> # 自定义错误处理函数
+> def custom_error_handler(error: Exception) -> str:
+>     """自定义错误处理器"""
+> 
+>     error_str = str(error)
+>     print(f"捕获到的错误类型是：{type(error).__name__}")
+>     print(f"错误详情：{error_str}")
+> 
+>     if isinstance(error, MultipleStructuredOutputsError):
+>         return "检测到多个响应，请选择最相关的一个进行返回"
+>     elif isinstance(error, StructuredOutputValidationError):
+>         return "数据格式有误，请检查字段是否符合要求"
+>     else:
+>         return f"Error:{error_str}"
+> 
+> 
+> # 使用Pydantic结构化方式定义
+> class ContractInfo(BaseModel):
+>     """用户的联系方式"""
+>     name: str = Field(description="用户姓名")
+>     phone: str = Field(description="用户电话")
+>     email: str  = Field(description="用户邮箱")
+> 
+> class EventDetails(BaseModel):
+>     """活动详情"""
+>     event_name: str = Field(description="活动名称")
+>     date: str = Field(description="活动日期")
+> 
+> 
+> # 创建一个智能体
+> agent = create_agent(
+>     model=model,
+>     name="智能体01号",
+>     response_format=ToolStrategy(
+>         schema=Union[ContractInfo,EventDetails],
+>         # tool_message_content="已成功抽取信息",
+>         # handle_errors=True
+>         # handle_errors="请检查输入的数据"
+>         # handle_errors=(MultipleStructuredOutputsError,StructuredOutputValidationError)
+>         handle_errors=custom_error_handler
+>     ),
+> )
+> 
+> response = agent.invoke({
+>     "messages": [
+>         HumanMessage("请提取以下文本中内容：姓名：张三，电子邮箱：zhang3@atguigu.com，活动名称：公司年会，活动日期：2026-07-15")
+>     ]
+> })
+> 
+> rprint(response)
+> print(type(response["structured_response"]))
+> ```
+>
 > 
 
